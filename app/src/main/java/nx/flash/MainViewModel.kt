@@ -1,4 +1,4 @@
-package com.inexunx.otgflasher
+package nx.flash
 
 import android.app.Application
 import android.content.Context
@@ -12,15 +12,15 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.inexunx.otgflasher.adb.AdbOtgClient
-import com.inexunx.otgflasher.fastboot.FastbootOtgEngine
-import com.inexunx.otgflasher.model.LogLevel
-import com.inexunx.otgflasher.model.LogLine
-import com.inexunx.otgflasher.model.OtgDevice
-import com.inexunx.otgflasher.model.UiState
-import com.inexunx.otgflasher.model.UsbMode
-import com.inexunx.otgflasher.model.formatBytes
-import com.inexunx.otgflasher.usb.UsbOtgManager
+import nx.flash.adb.AdbOtgClient
+import nx.flash.fastboot.FastbootOtgEngine
+import nx.flash.model.LogLevel
+import nx.flash.model.LogLine
+import nx.flash.model.OtgDevice
+import nx.flash.model.UiState
+import nx.flash.model.UsbMode
+import nx.flash.model.formatBytes
+import nx.flash.usb.UsbOtgManager
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -37,7 +37,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val MAX_LOGS = 800
-        private const val PREFS = "otg_flasher"
+        private const val PREFS = "nex_flasher"
         private const val KEY_ASKED_ALL_FILES = "asked_all_files"
         private val TIME_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("HH:mm:ss")
@@ -77,7 +77,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     init {
-        addLog("OTG Flasher iniciado", LogLevel.OK)
+        addLog("NexFlasher iniciado", LogLevel.OK)
         refreshStorageAccess()
         maybeAutoPromptStorage()
         usbOtgManager.start()

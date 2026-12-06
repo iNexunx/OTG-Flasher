@@ -23,14 +23,14 @@
         android:requestLegacyExternalStorage="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.OtgFlasher">
+        android:theme="@style/Theme.NexFlasher">
 
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="true"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.OtgFlasher">
+            android:theme="@style/Theme.NexFlasher">
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

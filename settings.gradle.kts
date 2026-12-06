@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "OTG Flasher"
+rootProject.name = "NexFlasher"
 include(":app")

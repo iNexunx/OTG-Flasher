@@ -1,4 +1,4 @@
-package com.inexunx.otgflasher.fastboot
+package nx.flash.fastboot
 
 import java.io.File
 import java.io.IOException

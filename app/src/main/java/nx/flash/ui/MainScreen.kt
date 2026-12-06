@@ -1,4 +1,4 @@
-package com.inexunx.otgflasher.ui
+package nx.flash.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -73,28 +73,27 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.inexunx.otgflasher.MainViewModel
-import com.inexunx.otgflasher.model.AdbReboot
-import com.inexunx.otgflasher.model.FastbootReboot
-import com.inexunx.otgflasher.model.OtgDevice
-import com.inexunx.otgflasher.model.UiState
-import com.inexunx.otgflasher.model.UsbMode
-import com.inexunx.otgflasher.model.formatBytes
+import nx.flash.MainViewModel
+import nx.flash.model.AdbReboot
+import nx.flash.model.FastbootReboot
+import nx.flash.model.OtgDevice
+import nx.flash.model.UiState
+import nx.flash.model.UsbMode
+import nx.flash.model.formatBytes
 import java.io.File
 
 private data class RebootAction(val command: String, val label: String)
 
 private val PARTITIONS = listOf(
     "boot",
+    "init_boot",
     "recovery",
-    "system",
-    "vendor",
-    "dtbo",
     "vbmeta",
+    "dtbo",
+    "vendor_boot",
+    "system",
     "super",
-    "userdata",
-    "cache",
-    "logo"
+    "userdata"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,7 +111,7 @@ fun MainScreen(
                 title = {
                     Column {
                         Text(
-                            text = "OTG Flasher",
+                            text = "NexFlasher",
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -153,14 +152,14 @@ fun MainScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(0.58f),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 12.dp,
-                    bottom = 16.dp
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = 8.dp,
+                    bottom = 10.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
                     StatusHeader(state = state)
@@ -212,14 +211,12 @@ fun MainScreen(
                         onReboot = viewModel::reboot
                     )
                 }
-                item {
-                    InfoPanel()
-                }
             }
 
             LogConsole(
                 logs = state.logs,
-                onClear = viewModel::clearLogs
+                onClear = viewModel::clearLogs,
+                modifier = Modifier.weight(0.42f)
             )
         }
     }
@@ -236,7 +233,7 @@ fun MainScreen(
 
 @Composable
 private fun StatusHeader(state: UiState) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -270,7 +267,9 @@ private fun StatusHeader(state: UiState) {
                 else -> state.adbStatus
             },
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -333,7 +332,7 @@ private fun DevicePanel(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             state.selectedDevice?.let { device ->
                 DeviceDetails(device)
             }
@@ -416,12 +415,6 @@ private fun ModePanel(
                 onClick = { onSelectMode(UsbMode.ADB) }
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Fastboot permite flashear y reiniciar. ADB permite shell y reinicios.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -542,7 +535,7 @@ private fun ConnectionPanel(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         val product = state.product
@@ -586,10 +579,10 @@ private fun FlashPanel(
             label = { Text("Partición") },
             placeholder = { Text("boot") },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(10.dp)
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Row(
             modifier = Modifier
@@ -607,16 +600,16 @@ private fun FlashPanel(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (fileReady && file != null) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -662,7 +655,7 @@ private fun FlashPanel(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Button(
             onClick = onFlash,
@@ -692,13 +685,6 @@ private fun FlashPanel(
                 text = "Concede el acceso total a archivos para leer la imagen.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.tertiary
-            )
-        } else {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Las imágenes sparse grandes se dividen automáticamente según max-download-size.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -791,35 +777,6 @@ private fun RebootPanel(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "El reinicio se envía por ${state.mode.label}. La conexión se cerrará después.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun InfoPanel() {
-    Panel(title = "Seguridad", icon = Icons.Outlined.Lock) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "• El APK no incluye claves privadas de terceros.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = "• La identidad ADB se genera en el almacenamiento privado de la app.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = "• Verifica siempre la partición y la imagen antes de flashear.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 
@@ -878,7 +835,10 @@ private fun StatusPill(
             text = label,
             modifier = Modifier.padding(start = 6.dp),
             style = MaterialTheme.typography.labelSmall,
-            color = content
+            color = content,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -910,12 +870,12 @@ private fun Panel(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = icon,
@@ -933,7 +893,7 @@ private fun Panel(
                 )
                 trailing?.invoke()
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             content()
         }
     }

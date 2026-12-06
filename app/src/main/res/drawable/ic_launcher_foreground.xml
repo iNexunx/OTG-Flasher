@@ -5,24 +5,35 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Outer transfer ring -->
+    <path
+        android:fillColor="#112229"
+        android:pathData="M54,32 L72,42 L72,66 L54,76 L36,66 L36,42 Z" />
+
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M54,18 A36,36 0 1 1 54,90 A36,36 0 1 1 54,18"
-        android:strokeColor="#22D3A6"
-        android:strokeLineCap="round"
+        android:pathData="M54,24 L80,39 L80,69 L54,84 L28,69 L28,39 Z"
+        android:strokeColor="#6FD0BE"
+        android:strokeLineJoin="round"
         android:strokeWidth="3" />
 
-    <!-- Solid geometric bolt -->
     <path
-        android:fillColor="#5B8CFF"
-        android:pathData="M59.5,23.5 L38.5,58 L52.4,58 L47.5,84.5 L70.5,49 L56.1,49 Z" />
+        android:fillColor="#D7E6E1"
+        android:pathData="M43,30 H65 A3,3 0 0 1 68,33 V36 A3,3 0 0 1 65,39 H43 A3,3 0 0 1 40,36 V33 A3,3 0 0 1 43,30 Z" />
+    <path
+        android:fillColor="#0B1418"
+        android:pathData="M49,34 H59 V36 H49 Z" />
 
-    <!-- Connector ticks -->
     <path
-        android:fillColor="#22D3A6"
-        android:pathData="M44,30 h8 a2,2 0 0 1 0,4 h-8 a2,2 0 0 1 0,-4 Z" />
+        android:fillColor="#E0B76E"
+        android:pathData="M58,39 L45,61 H53 L50,73 L68,51 H59 Z" />
+
     <path
-        android:fillColor="#22D3A6"
-        android:pathData="M56,74 h8 a2,2 0 0 1 0,4 h-8 a2,2 0 0 1 0,-4 Z" />
+        android:fillColor="#77979D"
+        android:pathData="M37,77 H45 V82 H37 Z" />
+    <path
+        android:fillColor="#5CC4B0"
+        android:pathData="M50,77 H58 V82 H50 Z" />
+    <path
+        android:fillColor="#77979D"
+        android:pathData="M63,77 H71 V82 H63 Z" />
 </vector>

@@ -1,4 +1,4 @@
-package com.inexunx.otgflasher.adb
+package nx.flash.adb
 
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
@@ -6,7 +6,7 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.SystemClock
-import com.inexunx.otgflasher.usb.UsbInterfaceMatcher
+import nx.flash.usb.UsbInterfaceMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive

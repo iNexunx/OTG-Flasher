@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.inexunx.otgflasher"
+    namespace = "nx.flash"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.inexunx.otgflasher"
+        applicationId = "nx.flash"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -20,15 +20,42 @@ android {
         }
     }
 
-    val releaseStoreFile = System.getenv("KEYSTORE_FILE")
+    val storeFileProp = System.getenv("KEYSTORE_PATH")
+        ?.takeIf { it.isNotBlank() }
+        ?: System.getenv("KEYSTORE_FILE")
+            ?.takeIf { it.isNotBlank() }
+        ?: (project.findProperty("KEYSTORE_PATH") as? String)
+            ?.takeIf { it.isNotBlank() }
+        ?: (project.findProperty("KEYSTORE_FILE") as? String)
+            ?.takeIf { it.isNotBlank() }
+    val storePasswordProp = System.getenv("KEYSTORE_PASSWORD")
+        ?.takeIf { it.isNotBlank() }
+        ?: (project.findProperty("KEYSTORE_PASSWORD") as? String)
+            ?.takeIf { it.isNotBlank() }
+    val keyAliasProp = System.getenv("KEY_ALIAS")
+        ?.takeIf { it.isNotBlank() }
+        ?: (project.findProperty("KEY_ALIAS") as? String)
+            ?.takeIf { it.isNotBlank() }
+    val keyPasswordProp = System.getenv("KEY_PASSWORD")
+        ?.takeIf { it.isNotBlank() }
+        ?: (project.findProperty("KEY_PASSWORD") as? String)
+            ?.takeIf { it.isNotBlank() }
 
     signingConfigs {
-        if (!releaseStoreFile.isNullOrBlank()) {
+        if (
+            storeFileProp != null &&
+            storePasswordProp != null &&
+            keyAliasProp != null
+        ) {
             create("release") {
-                storeFile = file(releaseStoreFile)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                storeFile = rootProject.file(storeFileProp)
+                storeType = "PKCS12"
+                storePassword = storePasswordProp
+                keyAlias = keyAliasProp
+                keyPassword = keyPasswordProp ?: storePasswordProp
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
@@ -38,12 +65,15 @@ android {
             isMinifyEnabled = false
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfigs.findByName("release")?.let {
+                signingConfig = it
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.findByName("release")
         }
     }
 

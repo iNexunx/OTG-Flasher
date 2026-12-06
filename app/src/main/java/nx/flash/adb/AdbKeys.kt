@@ -1,4 +1,4 @@
-package com.inexunx.otgflasher.adb
+package nx.flash.adb
 
 import android.util.Base64
 import java.io.File
@@ -37,7 +37,7 @@ class AdbKeys private constructor(
         private const val WORD_COUNT = 64
         private const val BYTE_LENGTH = WORD_COUNT * 4
         private const val ENCODED_LENGTH = 4 + 4 + BYTE_LENGTH + BYTE_LENGTH + 4
-        private const val KEY_NAME = "otgflasher@android"
+        private const val KEY_NAME = "nexflasher@android"
 
         fun loadOrCreate(filesDir: File): AdbKeys {
             val privateFile = File(filesDir, PRIVATE_FILE)

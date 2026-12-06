@@ -1,4 +1,4 @@
-package com.inexunx.otgflasher
+package nx.flash
 
 import android.Manifest
 import android.content.Intent
@@ -13,8 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
-import com.inexunx.otgflasher.ui.MainScreen
-import com.inexunx.otgflasher.ui.theme.OtgFlasherTheme
+import nx.flash.ui.MainScreen
+import nx.flash.ui.theme.NexFlasherTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            OtgFlasherTheme {
+            NexFlasherTheme {
                 MainScreen(
                     viewModel = viewModel,
                     onRequestStorageAccess = ::requestStorageAccess

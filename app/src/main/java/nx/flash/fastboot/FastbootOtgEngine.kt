@@ -1,4 +1,4 @@
-package com.inexunx.otgflasher.fastboot
+package nx.flash.fastboot
 
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
@@ -6,9 +6,9 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.SystemClock
-import com.inexunx.otgflasher.model.FastbootInfo
-import com.inexunx.otgflasher.model.formatBytes
-import com.inexunx.otgflasher.usb.UsbInterfaceMatcher
+import nx.flash.model.FastbootInfo
+import nx.flash.model.formatBytes
+import nx.flash.usb.UsbInterfaceMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

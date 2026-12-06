@@ -1,4 +1,4 @@
-package com.inexunx.otgflasher.usb
+package nx.flash.usb
 
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice

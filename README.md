@@ -1,4 +1,4 @@
-# OTG Flasher
+# NexFlasher
 
 [![Android CI](https://github.com/iNexunx/OTG-Flasher/actions/workflows/android-build.yml/badge.svg)](https://github.com/iNexunx/OTG-Flasher/actions/workflows/android-build.yml)
 
@@ -23,8 +23,8 @@ Aplicación Android para trabajar con dispositivos **Fastboot** y **ADB** conect
   - Reinicios ADB
 - Selector de imágenes integrado con navegación por carpetas.
 - Acceso total a archivos mediante `MANAGE_EXTERNAL_STORAGE` en Android 11+.
-- Interfaz Material 3 con consola de logs fija, estado de conexión y botones de cancelación.
-- CI en GitHub Actions que compila APK debug y release en cada push.
+- Interfaz Material 3 compacta, chips de partición y consola de logs con desplazamiento automático.
+- Release optimizado con R8 y firma PKCS12 mediante secrets de GitHub Actions.
 
 ## Requisitos
 
@@ -48,23 +48,17 @@ APK generado:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Para release:
+El release usa R8, elimina recursos no utilizados y requiere firma para instalarse:
 
 ```bash
-./gradlew assembleRelease
-```
-
-La firma release es opcional. Define las variables de entorno antes de compilar para firmar:
-
-```bash
-export KEYSTORE_FILE=/ruta/release.keystore
+export KEYSTORE_PATH=/ruta/release.p12
 export KEYSTORE_PASSWORD=...
 export KEY_ALIAS=...
 export KEY_PASSWORD=...
 ./gradlew assembleRelease
 ```
 
-Sin esas variables se genera un APK release sin firmar.
+Sin las variables de firma, Gradle genera un APK release sin firmar. En CI la firma se configura con `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` y `KEY_PASSWORD`.
 
 ## Uso
 
@@ -75,7 +69,7 @@ Sin esas variables se genera un APK release sin firmar.
    - **Fastboot** para flashear o reiniciar desde bootloader.
    - **ADB** para shell o reinicios con depuración USB.
 5. En Fastboot:
-   - Selecciona la partición (`boot`, `recovery`, `system`, etc.) o escribe una personalizada.
+   - Selecciona la partición (`boot`, `init_boot`, `recovery`, `vbmeta`, `dtbo`, `vendor_boot`, `system`, `super`, `userdata`) o escribe una personalizada.
    - Pulsa **Seleccionar imagen** y elige un `.img`, `.bin` o `.raw`.
    - Pulsa **Flashear**.
 6. En ADB:
@@ -85,7 +79,7 @@ Sin esas variables se genera un APK release sin firmar.
 ## Estructura
 
 ```text
-app/src/main/java/com/inexunx/otgflasher/
+app/src/main/java/nx/flash/
 ├── MainActivity.kt
 ├── MainViewModel.kt
 ├── adb/
@@ -125,9 +119,9 @@ app/src/main/java/com/inexunx/otgflasher/
 
 ## CI
 
-El workflow `.github/workflows/android-build.yml` compila en Ubuntu con JDK 21 y publica:
+El workflow `.github/workflows/android-build.yml` compila en Ubuntu con JDK 21, firma el release con el keystore PKCS12 y verifica el certificado antes de publicar:
 
-- `otg-flasher-debug`
-- `otg-flasher-release`
+- `nexflasher-debug`
+- `nexflasher-release`
 
-Los artefactos quedan disponibles en la pestaña **Actions** de cada ejecución.
+Los artefactos quedan disponibles en la pestaña **Actions** de cada ejecución. El release firmado debe conservar el SHA-256 de certificado de NexRes para permitir actualizaciones sobre instalaciones existentes.

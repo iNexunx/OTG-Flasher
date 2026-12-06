@@ -1,4 +1,4 @@
-package com.inexunx.otgflasher.adb
+package nx.flash.adb
 
 object AdbProtocol {
 

@@ -1,4 +1,4 @@
-package com.inexunx.otgflasher.usb
+package nx.flash.usb
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -10,7 +10,7 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.core.content.ContextCompat
-import com.inexunx.otgflasher.model.OtgDevice
+import nx.flash.model.OtgDevice
 
 /**
  * Owns USB OTG discovery and permission flow.
@@ -28,7 +28,7 @@ class UsbOtgManager(
 ) {
 
     companion object {
-        private const val ACTION_USB_PERMISSION = "com.inexunx.otgflasher.USB_PERMISSION"
+        private const val ACTION_USB_PERMISSION = "nx.flash.USB_PERMISSION"
     }
 
     val usbManager: UsbManager =
