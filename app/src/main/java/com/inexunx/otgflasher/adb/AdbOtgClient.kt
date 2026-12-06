@@ -17,7 +17,7 @@ import java.io.File
 import java.io.IOException
 import java.util.Locale
 
-class AdbException(message: String, cause: Throwable? = null) : IOException(message, cause)
+open class AdbException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 class AdbAuthException(message: String) : AdbException(message)
 
@@ -75,20 +75,20 @@ class AdbOtgClient(
 
     suspend fun connect(device: UsbDevice): String = withContext(Dispatchers.IO) {
         close()
-        val usbInterface = UsbInterfaceMatcher.findAdb(device)
+        val claimedInterface = UsbInterfaceMatcher.findAdb(device)
             ?: throw AdbException("El dispositivo no expone una interfaz ADB (255/66/1)")
-        val endpoints = UsbInterfaceMatcher.findBulkEndpoints(usbInterface)
+        val endpoints = UsbInterfaceMatcher.findBulkEndpoints(claimedInterface)
             ?: throw AdbException("La interfaz ADB no tiene endpoints Bulk IN/OUT")
 
         val opened = usbManager.openDevice(device)
             ?: throw AdbException("No se pudo abrir el dispositivo USB")
-        if (!opened.claimInterface(usbInterface, true)) {
+        if (!opened.claimInterface(claimedInterface, true)) {
             opened.close()
             throw AdbException("No se pudo reclamar la interfaz ADB")
         }
 
         connection = opened
-        this.usbInterface = usbInterface
+        this@AdbOtgClient.usbInterface = claimedInterface
         inputEndpoint = endpoints.input
         outputEndpoint = endpoints.output
         sessionReady = false
@@ -101,7 +101,7 @@ class AdbOtgClient(
             String.format(
                 Locale.US,
                 "ADB: interfaz %d reclamada (IN=0x%02X, OUT=0x%02X)",
-                usbInterface.id,
+                claimedInterface.id,
                 endpoints.input.address,
                 endpoints.output.address
             )
@@ -264,7 +264,7 @@ class AdbOtgClient(
                         val text = String(message.payload, Charsets.UTF_8)
                         output.append(text)
                         lastLineLog = appendCompleteLines(pendingLine, text, lastLineLog)
-                        sendMessage(AdbProtocol.A_OKAY, localId, remoteId)
+                        sendMessage(AdbProtocol.A_OKAY, localId, remoteId, ByteArray(0))
                     }
                 }
 

@@ -69,19 +69,19 @@ class FastbootOtgEngine(
 
     suspend fun connect(device: UsbDevice) = withContext(Dispatchers.IO) {
         close()
-        val usbInterface = UsbInterfaceMatcher.findFastboot(device)
+        val claimedInterface = UsbInterfaceMatcher.findFastboot(device)
             ?: throw FastbootException("El dispositivo no expone una interfaz Fastboot (255/66/3)")
-        val endpoints = UsbInterfaceMatcher.findBulkEndpoints(usbInterface)
+        val endpoints = UsbInterfaceMatcher.findBulkEndpoints(claimedInterface)
             ?: throw FastbootException("La interfaz Fastboot no tiene endpoints Bulk IN/OUT")
         val opened = usbManager.openDevice(device)
             ?: throw FastbootException("No se pudo abrir el dispositivo USB")
-        if (!opened.claimInterface(usbInterface, true)) {
+        if (!opened.claimInterface(claimedInterface, true)) {
             opened.close()
             throw FastbootException("No se pudo reclamar la interfaz Fastboot")
         }
 
         connection = opened
-        this.usbInterface = usbInterface
+        this@FastbootOtgEngine.usbInterface = claimedInterface
         inputEndpoint = endpoints.input
         outputEndpoint = endpoints.output
         consecutiveReadErrors = 0
@@ -90,7 +90,7 @@ class FastbootOtgEngine(
             String.format(
                 Locale.US,
                 "Fastboot: interfaz %d reclamada (IN=0x%02X, OUT=0x%02X)",
-                usbInterface.id,
+                claimedInterface.id,
                 endpoints.input.address,
                 endpoints.output.address
             )
