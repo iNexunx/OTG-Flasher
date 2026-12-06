@@ -1,5 +1,7 @@
 # OTG Flasher
 
+[![Android CI](https://github.com/iNexunx/OTG-Flasher/actions/workflows/android-build.yml/badge.svg)](https://github.com/iNexunx/OTG-Flasher/actions/workflows/android-build.yml)
+
 Aplicación Android para trabajar con dispositivos **Fastboot** y **ADB** conectados por **USB OTG**, sin PC ni ADB remoto. Incluye detección automática, flasheo de imágenes raw/sparse, shell ADB, reinicios y consola en vivo.
 
 ## Características

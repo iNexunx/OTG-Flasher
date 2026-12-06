@@ -125,7 +125,7 @@ class AdbKeys private constructor(
     /** SHA-256 fingerprint of the Android public key blob. */
     val fingerprint: String by lazy {
         val digest = MessageDigest.getInstance("SHA-256").digest(encodedPublicKey)
-        digest.joinToString(":") { String.format(Locale.US, "%02X", it) }
+        digest.joinToString(":") { String.format(Locale.US, "%02X", it.toInt() and 0xFF) }
     }
 
     @Synchronized
