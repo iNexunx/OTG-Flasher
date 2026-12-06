@@ -453,13 +453,27 @@ private fun ConnectionPanel(
                 modifier = Modifier.weight(1f),
                 shape = CircleShape
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Link,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
+                if (state.isConnecting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Link,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (connected) "Conectado" else "Conectar")
+                Text(
+                    when {
+                        connected -> "Conectado"
+                        state.isConnecting -> "Conectando…"
+                        else -> "Conectar"
+                    }
+                )
             }
             OutlinedButton(
                 onClick = onDisconnect,

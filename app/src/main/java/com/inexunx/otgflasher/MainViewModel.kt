@@ -52,7 +52,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val nextLogId = AtomicLong(0L)
     private var operationJob: Job? = null
-    private var autoConnectDeviceId: Int? = null
+    private var lastAttemptedDeviceId: Int? = null
     private val permissionRequestedIds = mutableSetOf<Int>()
     private var lastStorageAccess: Boolean? = null
 
@@ -89,7 +89,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshDevices() {
         addLog("Actualizando dispositivos USB…")
-        autoConnectDeviceId = null
         usbOtgManager.refresh()
     }
 
@@ -113,11 +112,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         closeEngines()
-        autoConnectDeviceId = deviceId
         state.update {
             it.copy(
                 selectedDeviceId = deviceId,
                 mode = mode,
+                isConnecting = false,
                 fastbootConnected = false,
                 adbConnected = false,
                 fastbootStatus = "Sin conexión",
@@ -131,7 +130,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!usbOtgManager.hasPermission(device.device)) {
             requestPermissionOnce(device.device)
         } else {
-            connectInternal(device, mode)
+            setReadyState(device, mode)
         }
     }
 
@@ -160,10 +159,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         closeEngines()
-        autoConnectDeviceId = device.device.deviceId
         state.update {
             it.copy(
                 mode = mode,
+                isConnecting = false,
                 fastbootConnected = false,
                 adbConnected = false,
                 fastbootStatus = "Sin conexión",
@@ -177,7 +176,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!usbOtgManager.hasPermission(device.device)) {
             requestPermissionOnce(device.device)
         } else {
-            connectInternal(device, mode)
+            setReadyState(device, mode)
         }
     }
 
@@ -188,7 +187,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             addLog("No hay un dispositivo compatible seleccionado", LogLevel.WARN)
             return
         }
-        autoConnectDeviceId = device.device.deviceId
+        lastAttemptedDeviceId = device.device.deviceId
         if (!usbOtgManager.hasPermission(device.device)) {
             permissionRequestedIds.remove(device.device.deviceId)
             requestPermissionOnce(device.device)
@@ -204,9 +203,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         operationJob?.cancel()
         closeEngines()
-        autoConnectDeviceId = state.value.selectedDeviceId
         state.update {
             it.copy(
+                isConnecting = false,
                 fastbootConnected = false,
                 adbConnected = false,
                 fastbootStatus = "Desconectado",
@@ -224,7 +223,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: state.value.devices.firstOrNull { it.supported }
             ?: return
         permissionRequestedIds.remove(device.device.deviceId)
-        autoConnectDeviceId = null
         state.update { it.copy(selectedDeviceId = device.device.deviceId) }
         addLog("Reintentando permiso USB…")
         usbOtgManager.requestPermission(device.device)
@@ -351,9 +349,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     adb.reboot(command)
                     adb.close()
                 }
-                autoConnectDeviceId = null
                 state.update {
                     it.copy(
+                        isConnecting = false,
                         fastbootConnected = false,
                         adbConnected = false,
                         fastbootStatus = "Reinicio solicitado",
@@ -428,10 +426,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!state.value.busy) return
         operationJob?.cancel()
         closeEngines()
-        autoConnectDeviceId = null
         state.update {
             it.copy(
                 busy = false,
+                isConnecting = false,
                 fastbootConnected = false,
                 adbConnected = false,
                 fastbootStatus = "Cancelado",
@@ -529,7 +527,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             !current.busy
         ) {
             closeEngines()
-            autoConnectDeviceId = null
         }
 
         state.update {
@@ -585,7 +582,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!usbOtgManager.hasPermission(chosen.device)) {
             requestPermissionOnce(chosen.device)
         } else {
-            maybeAutoConnect(chosen, mode)
+            setReadyState(chosen, mode)
         }
     }
 
@@ -619,24 +616,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         if (otg == null || !otg.supported) return
         val mode = modeFor(otg, current.mode)
-        autoConnectDeviceId = otg.device.deviceId
         state.update {
             it.copy(selectedDeviceId = otg.device.deviceId, mode = mode)
         }
-        connectInternal(otg, mode)
+        addLog("Permiso USB concedido; pulsa 'Conectar' para iniciar", LogLevel.OK)
+        setReadyState(otg, mode)
     }
 
     private fun handleDetached(device: UsbDevice) {
+        if (lastAttemptedDeviceId == device.deviceId) {
+            lastAttemptedDeviceId = null
+        }
+        permissionRequestedIds.remove(device.deviceId)
         if (state.value.selectedDeviceId != device.deviceId) return
         val wasBusy = state.value.busy
         operationJob?.cancel()
         closeEngines()
-        autoConnectDeviceId = null
-        permissionRequestedIds.remove(device.deviceId)
         state.update {
             it.copy(
                 selectedDeviceId = null,
                 busy = false,
+                isConnecting = false,
                 fastbootConnected = false,
                 adbConnected = false,
                 fastbootStatus = "Desconectado",
@@ -664,17 +664,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun maybeAutoConnect(device: OtgDevice, mode: UsbMode) {
-        val current = state.value
-        if (current.busy) return
-        val connected = when (mode) {
-            UsbMode.FASTBOOT -> current.fastbootConnected && fastboot.isConnected
-            UsbMode.ADB -> current.adbConnected && adb.isConnected
+    private fun setReadyState(device: OtgDevice, mode: UsbMode) {
+        state.update {
+            if (it.busy) return@update it
+            val alreadyConnected = when (mode) {
+                UsbMode.FASTBOOT -> it.fastbootConnected
+                UsbMode.ADB -> it.adbConnected
+            }
+            if (alreadyConnected && it.selectedDeviceId == device.device.deviceId) {
+                return@update it
+            }
+            it.copy(
+                selectedDeviceId = device.device.deviceId,
+                mode = mode,
+                isConnecting = false,
+                fastbootConnected = false,
+                adbConnected = false,
+                fastbootStatus = if (mode == UsbMode.FASTBOOT) {
+                    "Listo para conectar"
+                } else {
+                    "Sin conexión"
+                },
+                adbStatus = if (mode == UsbMode.ADB) {
+                    "Listo para conectar"
+                } else {
+                    "Sin conexión"
+                },
+                maxDownloadSize = null,
+                product = null,
+                currentSlot = null
+            )
         }
-        if (connected && current.selectedDeviceId == device.device.deviceId) return
-        if (autoConnectDeviceId == device.device.deviceId) return
-        autoConnectDeviceId = device.device.deviceId
-        connectInternal(device, mode)
     }
 
     private fun requestPermissionOnce(device: UsbDevice) {
@@ -692,11 +712,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        lastAttemptedDeviceId = device.device.deviceId
         operationJob?.cancel()
         operationJob = viewModelScope.launch {
             state.update {
                 it.copy(
                     busy = true,
+                    isConnecting = true,
                     mode = mode,
                     fastbootConnected = false,
                     adbConnected = false,
@@ -772,7 +794,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } finally {
-                state.update { it.copy(busy = false) }
+                state.update { it.copy(busy = false, isConnecting = false) }
             }
         }
     }

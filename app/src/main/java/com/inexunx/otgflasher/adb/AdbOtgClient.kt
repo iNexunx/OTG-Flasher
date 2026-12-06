@@ -15,6 +15,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Locale
 
 open class AdbException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -36,12 +38,12 @@ class AdbOtgClient(
 ) {
 
     companion object {
-        private const val IO_TIMEOUT_MS = 500
-        private const val HEADER_STALL_TIMEOUT_MS = 10_000L
-        private const val HANDSHAKE_IDLE_TIMEOUT_MS = 30_000L
-        private const val AUTH_WAIT_TIMEOUT_MS = 300_000L
-        private const val RX_BUFFER_SIZE = 64 * 1024
-        private const val WRITE_CHUNK = 16384
+        private const val HANDSHAKE_SEND_TIMEOUT_MS = 5_000
+        private const val HANDSHAKE_RESPONSE_TIMEOUT_MS = 15_000L
+        private const val READ_TIMEOUT_MS = 5_000
+        private const val WRITE_TIMEOUT_MS = 5_000
+        private const val DISCARD_TIMEOUT_MS = 100
+        private const val DISCARD_MAX_PACKETS = 32
         private const val PROMPT_LOG_INTERVAL_MS = 10_000L
     }
 
@@ -64,11 +66,6 @@ class AdbOtgClient(
     private var sessionReady = false
 
     private var nextLocalId = 0
-    private var consecutiveReadErrors = 0
-
-    private val rxBuffer = ByteArray(RX_BUFFER_SIZE)
-    private var rxPos = 0
-    private var rxLen = 0
 
     val isConnected: Boolean
         get() = sessionReady
@@ -82,10 +79,6 @@ class AdbOtgClient(
 
         val opened = usbManager.openDevice(device)
             ?: throw AdbException("No se pudo abrir el dispositivo USB")
-        if (!opened.claimInterface(claimedInterface, true)) {
-            opened.close()
-            throw AdbException("No se pudo reclamar la interfaz ADB")
-        }
 
         connection = opened
         this@AdbOtgClient.usbInterface = claimedInterface
@@ -93,22 +86,15 @@ class AdbOtgClient(
         outputEndpoint = endpoints.output
         sessionReady = false
         nextLocalId = 0
-        consecutiveReadErrors = 0
-        rxPos = 0
-        rxLen = 0
 
-        log(
-            String.format(
-                Locale.US,
-                "ADB: interfaz %d reclamada (IN=0x%02X, OUT=0x%02X)",
-                claimedInterface.id,
-                endpoints.input.address,
-                endpoints.output.address
-            )
-        )
-
-        mutex.withLock {
-            handshake()
+        try {
+            mutex.withLock {
+                handshake()
+            }
+        } catch (failure: Throwable) {
+            log("ADB: conexión fallida: ${failure.message ?: failure.javaClass.simpleName}")
+            close()
+            throw failure
         }
     }
 
@@ -119,14 +105,35 @@ class AdbOtgClient(
         }
         log("ADB: clave ${adbKeys.fingerprint}")
 
+        val conn = connection ?: throw AdbException("USB cerrado")
+        val adbInterface = usbInterface
+            ?: throw AdbException("Interfaz ADB no disponible")
+        val input = inputEndpoint ?: throw AdbException("Endpoint IN no disponible")
+        val output = outputEndpoint ?: throw AdbException("Endpoint OUT no disponible")
+
+        if (!conn.claimInterface(adbInterface, true)) {
+            throw AdbException("No se pudo reclamar la interfaz ADB")
+        }
+        log(
+            String.format(
+                Locale.US,
+                "ADB: interfaz %d reclamada (IN=0x%02X, OUT=0x%02X)",
+                adbInterface.id,
+                input.address,
+                output.address
+            )
+        )
+        discardResidualPackets()
+
         sendMessage(
             AdbProtocol.A_CNXN,
             AdbProtocol.A_VERSION,
             AdbProtocol.MAX_DATA,
-            "host::\u0000".toByteArray(Charsets.US_ASCII)
+            "host::\u0000".toByteArray(Charsets.US_ASCII),
+            HANDSHAKE_SEND_TIMEOUT_MS
         )
 
-        var deadline = SystemClock.elapsedRealtime() + HANDSHAKE_IDLE_TIMEOUT_MS
+        var deadline = SystemClock.elapsedRealtime() + HANDSHAKE_RESPONSE_TIMEOUT_MS
         var signatureSent = false
         var publicKeySent = false
         var lastPromptLog = 0L
@@ -144,7 +151,11 @@ class AdbOtgClient(
                 )
             }
 
-            val message = readMessage(1000) ?: continue
+            val remaining = (deadline - now).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val message = readMessage(remaining) ?: throw AdbTimeoutException(
+                "Sin respuesta ADB durante CNXN/AUTH (lectura USB devolvió -1)"
+            )
+
             when (message.command) {
                 AdbProtocol.A_CNXN -> {
                     sessionReady = true
@@ -157,7 +168,6 @@ class AdbOtgClient(
 
                 AdbProtocol.A_AUTH -> {
                     if (message.arg0 != AdbProtocol.AUTH_TOKEN) continue
-                    deadline = SystemClock.elapsedRealtime() + AUTH_WAIT_TIMEOUT_MS
 
                     if (now - lastPromptLog >= PROMPT_LOG_INTERVAL_MS) {
                         log("ADB: autoriza la depuración USB en la pantalla del dispositivo…")
@@ -170,9 +180,12 @@ class AdbOtgClient(
                                 AdbProtocol.A_AUTH,
                                 AdbProtocol.AUTH_SIGNATURE,
                                 0,
-                                adbKeys.sign(message.payload)
+                                adbKeys.sign(message.payload),
+                                HANDSHAKE_SEND_TIMEOUT_MS
                             )
                             signatureSent = true
+                            deadline = SystemClock.elapsedRealtime() +
+                                HANDSHAKE_RESPONSE_TIMEOUT_MS
                             log("ADB: firma RSA enviada")
                         }
 
@@ -181,16 +194,18 @@ class AdbOtgClient(
                                 AdbProtocol.A_AUTH,
                                 AdbProtocol.AUTH_RSAPUBLICKEY,
                                 0,
-                                adbKeys.publicKeyPayload
+                                adbKeys.publicKeyPayload,
+                                HANDSHAKE_SEND_TIMEOUT_MS
                             )
                             publicKeySent = true
+                            deadline = SystemClock.elapsedRealtime() +
+                                HANDSHAKE_RESPONSE_TIMEOUT_MS
                             log("ADB: firma no aceptada; clave pública enviada")
                         }
 
-                        else -> throw AdbAuthException(
-                            "ADB rechazó la identidad. Elimina la autorización USB del " +
-                                "dispositivo y vuelve a conectar."
-                        )
+                        else -> {
+                            log("ADB: esperando autorización USB en el dispositivo…")
+                        }
                     }
                 }
 
@@ -198,6 +213,24 @@ class AdbOtgClient(
                     "El dispositivo exige ADB sobre TLS, que esta app no implementa"
                 )
             }
+        }
+    }
+
+    private fun discardResidualPackets() {
+        val conn = connection ?: return
+        val endpoint = inputEndpoint ?: return
+        val scratch = ByteArray(512)
+        repeat(DISCARD_MAX_PACKETS) {
+            val read = runCatching {
+                conn.bulkTransfer(
+                    endpoint,
+                    scratch,
+                    0,
+                    scratch.size,
+                    DISCARD_TIMEOUT_MS
+                )
+            }.getOrDefault(-1)
+            if (read <= 0) return
         }
     }
 
@@ -337,38 +370,60 @@ class AdbOtgClient(
         command: Int,
         arg0: Int,
         arg1: Int,
-        payload: ByteArray
+        payload: ByteArray,
+        writeTimeoutMs: Int = WRITE_TIMEOUT_MS
     ) {
         if (payload.size > AdbProtocol.MAX_ACCEPTED_PAYLOAD) {
             throw AdbException("Payload ADB demasiado grande")
         }
         val crc = if (payload.isEmpty()) 0L else AdbProtocol.checksum(payload)
+        val conn = connection ?: throw AdbException("USB cerrado")
+        val endpoint = outputEndpoint ?: throw AdbException("Endpoint OUT no disponible")
         val header = AdbProtocol.encodeHeader(command, arg0, arg1, payload.size, crc)
 
-        val packet = if (payload.isEmpty()) {
-            header
-        } else {
-            ByteArray(AdbProtocol.HEADER_SIZE + payload.size).also {
-                System.arraycopy(header, 0, it, 0, AdbProtocol.HEADER_SIZE)
-                System.arraycopy(
-                    payload,
+        writeBytes(header, 0, AdbProtocol.HEADER_SIZE, writeTimeoutMs)
+
+        if (payload.isNotEmpty()) {
+            writeBytes(payload, 0, payload.size, writeTimeoutMs)
+            val maxPacketSize = endpoint.maxPacketSize
+            if (maxPacketSize > 0 && payload.size % maxPacketSize == 0) {
+                val sent = conn.bulkTransfer(
+                    endpoint,
+                    ByteArray(0),
                     0,
-                    it,
-                    AdbProtocol.HEADER_SIZE,
-                    payload.size
+                    writeTimeoutMs
                 )
+                if (sent < 0) {
+                    throw AdbException("Error enviando ZLP ADB ($sent)")
+                }
             }
         }
-        writeFully(packet)
     }
 
-    private fun writeFully(bytes: ByteArray) {
+    private fun writeBytes(
+        bytes: ByteArray,
+        offset: Int,
+        length: Int,
+        timeoutMs: Int
+    ) {
         val conn = connection ?: throw AdbException("USB cerrado")
         val endpoint = outputEndpoint ?: throw AdbException("Endpoint OUT no disponible")
         var written = 0
-        while (written < bytes.size) {
-            val chunk = minOf(WRITE_CHUNK, bytes.size - written)
-            val sent = conn.bulkTransfer(endpoint, bytes, written, chunk, 5000)
+        while (written < length) {
+            val sent = try {
+                conn.bulkTransfer(
+                    endpoint,
+                    bytes,
+                    offset + written,
+                    length - written,
+                    timeoutMs
+                )
+            } catch (failure: Throwable) {
+                throw AdbException(
+                    "Error escribiendo Bulk OUT ADB: ${failure.message}",
+                    failure
+                )
+            }
             if (sent <= 0) {
                 throw AdbException("Error escribiendo Bulk OUT ADB ($sent)")
             }
@@ -377,93 +432,100 @@ class AdbOtgClient(
     }
 
     /**
-     * Returns null when no bytes arrive during the poll window. Once a header is
-     * available, the full message is read with a hard stall timeout.
+     * Returns null when no header bytes arrive during the poll window. The header
+     * is always read separately from its payload, never as one generic packet.
      */
     private fun readMessage(pollTimeoutMs: Int): AdbProtocol.Message? {
-        if (!awaitData(pollTimeoutMs)) return null
+        val headerBuffer = ByteBuffer
+            .allocate(AdbProtocol.HEADER_SIZE)
+            .order(ByteOrder.LITTLE_ENDIAN)
+        val headerBytes = headerBuffer.array()
+        if (!readHeader(headerBytes, pollTimeoutMs)) return null
 
-        val headerBytes = readExact(AdbProtocol.HEADER_SIZE)
-        val header = try {
-            AdbProtocol.decodeHeader(headerBytes)
-        } catch (t: Throwable) {
-            throw AdbException("Cabecera ADB inválida: ${t.message}", t)
+        val command = headerBuffer.getInt(0)
+        val magic = headerBuffer.getInt(20)
+        if (magic != command.inv()) {
+            throw AdbException("Magic ADB inválido")
         }
 
-        if (header.dataLength < 0 || header.dataLength > AdbProtocol.MAX_ACCEPTED_PAYLOAD) {
-            throw AdbException("Longitud ADB inválida: ${header.dataLength}")
+        val arg0 = headerBuffer.getInt(4)
+        val arg1 = headerBuffer.getInt(8)
+        val dataLength = headerBuffer.getInt(12)
+        val dataCrc = headerBuffer.getInt(16).toLong() and 0xFFFFFFFFL
+
+        if (dataLength < 0 || dataLength > AdbProtocol.MAX_ACCEPTED_PAYLOAD) {
+            throw AdbException("Longitud ADB inválida: $dataLength")
         }
 
-        val payload = if (header.dataLength == 0) {
+        val payload = if (dataLength == 0) {
             ByteArray(0)
         } else {
-            readExact(header.dataLength)
+            readPayload(dataLength, maxOf(pollTimeoutMs, READ_TIMEOUT_MS))
         }
 
-        if (header.dataCrc != 0L && header.dataCrc != AdbProtocol.checksum(payload)) {
+        if (dataCrc != 0L && dataCrc != AdbProtocol.checksum(payload)) {
             throw AdbException("CRC ADB inválido")
         }
 
         return AdbProtocol.Message(
-            command = header.command,
-            arg0 = header.arg0,
-            arg1 = header.arg1,
+            command = command,
+            arg0 = arg0,
+            arg1 = arg1,
             payload = payload
         )
     }
 
-    private fun awaitData(timeoutMs: Int): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + timeoutMs
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (rxPos < rxLen) return true
-            if (fillRx()) return true
-        }
-        return false
-    }
-
-    private fun readExact(length: Int): ByteArray {
-        val out = ByteArray(length)
+    private fun readHeader(headerBytes: ByteArray, timeoutMs: Int): Boolean {
         var copied = 0
-        var lastProgress = SystemClock.elapsedRealtime()
-
-        while (copied < length) {
-            if (rxPos >= rxLen) {
-                if (fillRx()) {
-                    lastProgress = SystemClock.elapsedRealtime()
-                } else if (
-                    SystemClock.elapsedRealtime() - lastProgress > HEADER_STALL_TIMEOUT_MS
-                ) {
-                    throw AdbTimeoutException("Timeout leyendo mensaje ADB")
-                }
-                continue
+        while (copied < headerBytes.size) {
+            val read = bulkRead(
+                headerBytes,
+                copied,
+                headerBytes.size - copied,
+                timeoutMs
+            )
+            if (read <= 0) {
+                if (copied == 0) return false
+                throw AdbException(
+                    "Lectura USB ADB incompleta en cabecera ($copied/${headerBytes.size}): $read"
+                )
             }
-
-            val take = minOf(length - copied, rxLen - rxPos)
-            System.arraycopy(rxBuffer, rxPos, out, copied, take)
-            rxPos += take
-            copied += take
+            copied += read
         }
-        return out
+        return true
     }
 
-    private fun fillRx(): Boolean {
+    private fun readPayload(length: Int, timeoutMs: Int): ByteArray {
+        val payload = ByteArray(length)
+        var copied = 0
+        while (copied < length) {
+            val read = bulkRead(payload, copied, length - copied, timeoutMs)
+            if (read <= 0) {
+                throw AdbTimeoutException(
+                    "Lectura USB ADB falló ($read) leyendo payload de $length bytes"
+                )
+            }
+            copied += read
+        }
+        return payload
+    }
+
+    private fun bulkRead(
+        buffer: ByteArray,
+        offset: Int,
+        length: Int,
+        timeoutMs: Int
+    ): Int {
         val conn = connection ?: throw AdbException("USB cerrado")
         val endpoint = inputEndpoint ?: throw AdbException("Endpoint IN no disponible")
-        rxPos = 0
-        rxLen = 0
-
-        val read = conn.bulkTransfer(endpoint, rxBuffer, 0, rxBuffer.size, IO_TIMEOUT_MS)
-        if (read < 0) {
-            consecutiveReadErrors++
-            if (consecutiveReadErrors >= 5) {
-                throw AdbException("Lectura USB ADB falló ($read)")
-            }
-            return false
+        return try {
+            conn.bulkTransfer(endpoint, buffer, offset, length, timeoutMs)
+        } catch (failure: Throwable) {
+            throw AdbException(
+                "Lectura USB ADB falló: ${failure.message}",
+                failure
+            )
         }
-        consecutiveReadErrors = 0
-        if (read == 0) return false
-        rxLen = read
-        return true
     }
 
     fun close() {
@@ -475,9 +537,6 @@ class AdbOtgClient(
         inputEndpoint = null
         outputEndpoint = null
         nextLocalId = 0
-        rxPos = 0
-        rxLen = 0
-        consecutiveReadErrors = 0
 
         try {
             if (conn != null && intf != null) {

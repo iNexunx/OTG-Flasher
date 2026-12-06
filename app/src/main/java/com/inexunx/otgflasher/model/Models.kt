@@ -86,6 +86,7 @@ data class UiState(
     val shellCommand: String = "",
     val allFilesAccess: Boolean = false,
     val busy: Boolean = false,
+    val isConnecting: Boolean = false,
     val fastbootConnected: Boolean = false,
     val adbConnected: Boolean = false,
     val fastbootStatus: String = "Sin conexión",
